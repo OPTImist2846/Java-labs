@@ -342,3 +342,229 @@ Authorization: Bearer {{adminToken}}
 > {%
     client.test("pilot gone", () => client.assert(response.status === 404));
 %}
+
+### 11.1 Lab 4: ADMIN створює пілота для демонстрації AOP -> 201, подія аудиту SUCCESS
+POST {{api}}/pilots
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "username": "aop_{{$randomInt}}",
+  "email": "aop_{{$randomInt}}@fpv.local",
+  "role": "PILOT"
+}
+
+> {%
+    client.test("pilot created", () => client.assert(response.status === 201));
+    client.global.set("aopPilotId", response.body.id);
+%}
+
+### 11.2 @Audited: остання подія аудиту = CREATE Pilot SUCCESS від admin
+GET {{api}}/audit?limit=1
+Authorization: Bearer {{adminToken}}
+
+> {%
+    const e = response.body[0];
+    client.test("audit success recorded", () => client.assert(
+        e.username === "admin" && e.action === "CREATE" && e.resourceType === "Pilot"
+        && e.outcome === "SUCCESS" && String(e.resourceId) === String(client.global.get("aopPilotId"))));
+%}
+
+### 11.3 @Audited: VIEWER створює дрон -> 403 від @PreAuthorize
+POST {{api}}/drones
+Authorization: Bearer {{viewerToken}}
+Content-Type: application/json
+
+{
+  "name": "Denied",
+  "pilotId": {{aopPilotId}}
+}
+
+> {%
+    client.test("403 from @PreAuthorize", () => client.assert(response.status === 403));
+%}
+
+### 11.4 @Audited: відмова теж потрапила в аудит як FAILURE
+GET {{api}}/audit?limit=1
+Authorization: Bearer {{adminToken}}
+
+> {%
+    const e = response.body[0];
+    client.test("audit failure recorded", () => client.assert(
+        e.username === "viewer" && e.outcome === "FAILURE" && e.details.includes("Access Denied")));
+%}
+
+### 11.5 Аудит доступний лише ADMIN (SecurityFilterChain) -> 403 для PILOT
+GET {{api}}/audit
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("403 for pilot", () => client.assert(response.status === 403));
+%}
+
+### 12.1 @MaskPersonalData: PILOT бачить замаскований email
+GET {{api}}/pilots/{{aopPilotId}}
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("email masked for pilot", () => client.assert(response.status === 200 && response.body.email.includes("***@")));
+%}
+
+### 12.2 @MaskPersonalData: ADMIN бачить повний email
+GET {{api}}/pilots/{{aopPilotId}}
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("email visible for admin", () => client.assert(response.status === 200 && !response.body.email.includes("***")));
+%}
+
+### 13.1 @RateLimited: одиночне створення журналу #1 з 5 дозволених -> 201
+POST {{api}}/flight-logs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "pilotId": {{aopPilotId}},
+  "environment": "OUTDOOR",
+  "durationMinutes": 5,
+  "flightDate": "2026-11-19T10:00:00"
+}
+
+> {%
+    client.test("log 1 created", () => client.assert(response.status === 201));
+%}
+
+### 13.2 @RateLimited: одиночне створення журналу #2 з 5 дозволених -> 201
+POST {{api}}/flight-logs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "pilotId": {{aopPilotId}},
+  "environment": "OUTDOOR",
+  "durationMinutes": 5,
+  "flightDate": "2026-11-19T10:00:00"
+}
+
+> {%
+    client.test("log 2 created", () => client.assert(response.status === 201));
+%}
+
+### 13.3 @RateLimited: одиночне створення журналу #3 з 5 дозволених -> 201
+POST {{api}}/flight-logs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "pilotId": {{aopPilotId}},
+  "environment": "OUTDOOR",
+  "durationMinutes": 5,
+  "flightDate": "2026-11-19T10:00:00"
+}
+
+> {%
+    client.test("log 3 created", () => client.assert(response.status === 201));
+%}
+
+### 13.4 @RateLimited: одиночне створення журналу #4 з 5 дозволених -> 201
+POST {{api}}/flight-logs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "pilotId": {{aopPilotId}},
+  "environment": "OUTDOOR",
+  "durationMinutes": 5,
+  "flightDate": "2026-11-19T10:00:00"
+}
+
+> {%
+    client.test("log 4 created", () => client.assert(response.status === 201));
+%}
+
+### 13.5 @RateLimited: одиночне створення журналу #5 з 5 дозволених -> 201
+POST {{api}}/flight-logs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "pilotId": {{aopPilotId}},
+  "environment": "OUTDOOR",
+  "durationMinutes": 5,
+  "flightDate": "2026-11-19T10:00:00"
+}
+
+> {%
+    client.test("log 5 created", () => client.assert(response.status === 201));
+%}
+
+### 13.6 @RateLimited: шостий виклик за хвилину -> 429 Too Many Requests
+POST {{api}}/flight-logs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "pilotId": {{aopPilotId}},
+  "environment": "OUTDOOR",
+  "durationMinutes": 5,
+  "flightDate": "2026-11-19T10:00:00"
+}
+
+> {%
+    client.test("429 with Retry-After", () => client.assert(response.status === 429 && Number(response.headers.valueOf("Retry-After")) > 0));
+%}
+
+### 14.1 Self-invocation: найновіша подія аудиту до пакетного імпорту (відмова 13.6)
+GET {{api}}/audit?limit=1
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("rate limit rejection audited", () => client.assert(response.body[0].details.includes("RateLimitExceeded")));
+    client.global.set("lastAuditIdBefore", response.body[0].id);
+%}
+
+### 14.2 Self-invocation: пакет із 3 журналів після вичерпаного ліміту -> 201 (ліміт обійдено)
+POST {{api}}/flight-logs/batch
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+[
+{
+  "pilotId": {{aopPilotId}},
+  "environment": "OUTDOOR",
+  "durationMinutes": 5,
+  "flightDate": "2026-11-19T10:00:00"
+},
+{
+  "pilotId": {{aopPilotId}},
+  "environment": "OUTDOOR",
+  "durationMinutes": 5,
+  "flightDate": "2026-11-19T10:00:00"
+},
+{
+  "pilotId": {{aopPilotId}},
+  "environment": "OUTDOOR",
+  "durationMinutes": 5,
+  "flightDate": "2026-11-19T10:00:00"
+}
+]
+
+> {%
+    client.test("batch bypasses rate limit", () => client.assert(response.status === 201 && response.body.length === 3));
+%}
+
+### 14.3 Self-invocation: нових подій аудиту немає (advice не спрацював)
+GET {{api}}/audit?limit=1
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("batch is not audited", () => client.assert(String(response.body[0].id) === String(client.global.get("lastAuditIdBefore"))));
+%}
+
+### 14.4 Прибирання: ADMIN видаляє пілота разом з журналами -> 204
+DELETE {{api}}/pilots/{{aopPilotId}}
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("pilot deleted", () => client.assert(response.status === 204));
+%}
