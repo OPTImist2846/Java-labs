@@ -1,5 +1,6 @@
 package com.example.fpvfleet.ui;
 
+import com.example.fpvfleet.exception.RateLimitExceededException;
 import com.example.fpvfleet.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -135,5 +136,15 @@ class UiControllerAdviceTest {
         List<GrantedAuthority> list = List.of(authorities);
         DefaultOidcUser user = new DefaultOidcUser(list, idToken, "preferred_username");
         return new OAuth2AuthenticationToken(user, list, "keycloak");
+    }
+
+    @Test
+    void handleBusinessError_rateLimitExceeded_redirectsBackWithMessage() {
+        request.addHeader("Referer", "http://localhost:8080/ui/flight-logs");
+
+        String view = advice.handleBusinessError(new RateLimitExceededException(30), request);
+
+        assertThat(view).isEqualTo("redirect:/ui/flight-logs");
+        assertThat((String) flashMap.get("error")).contains("30");
     }
 }

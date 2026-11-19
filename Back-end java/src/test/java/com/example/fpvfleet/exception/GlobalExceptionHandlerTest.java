@@ -68,4 +68,14 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody().getMessage()).doesNotContain("NPE");
     }
+
+    @Test
+    void handleRateLimit_limitExceeded_returns429WithRetryAfterHeader() {
+        ResponseEntity<ErrorResponse> response = handler.handleRateLimit(new RateLimitExceededException(17), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("17");
+        assertThat(response.getBody().getStatus()).isEqualTo(429);
+        assertThat(response.getBody().getMessage()).contains("17");
+    }
 }

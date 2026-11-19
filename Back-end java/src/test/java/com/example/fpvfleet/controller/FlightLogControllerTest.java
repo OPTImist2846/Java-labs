@@ -97,4 +97,16 @@ class FlightLogControllerTest {
         dto.setDurationMinutes(12);
         return dto;
     }
+
+    @Test
+    void createLogs_validBatch_returnsCreatedWithAllLogs() {
+        List<FlightLogDto> request = List.of(log(null), log(null));
+        List<FlightLogDto> created = List.of(log(30L), log(31L));
+        given(flightLogService.createLogs(request)).willReturn(created);
+
+        ResponseEntity<List<FlightLogDto>> response = flightLogController.createLogs(request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(response.getBody()).isSameAs(created);
+    }
 }

@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 
 @ExtendWith(MockitoExtension.class)
 class FlightLogServiceTest {
@@ -294,5 +295,26 @@ class FlightLogServiceTest {
         dto.setFlightDate(FLIGHT_DATE);
         dto.setNotes("Freestyle");
         return dto;
+    }
+
+    @Test
+    void createLogs_validBatch_createsEveryLog() {
+        given(pilotRepository.findById(1L)).willReturn(Optional.of(pilot(1L)));
+        given(flightLogRepository.save(any(FlightLog.class))).willAnswer(invocation -> invocation.getArgument(0));
+
+        List<FlightLogDto> result = flightLogService.createLogs(List.of(dto(null, 1L, null), dto(null, 1L, null)));
+
+        assertThat(result).hasSize(2);
+        then(flightLogRepository).should(times(2)).save(any(FlightLog.class));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void createLogs_nullOrEmptyBatch_throwsAndSavesNothing(List<FlightLogDto> batch) {
+        assertThatThrownBy(() -> flightLogService.createLogs(batch))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Пакет");
+
+        then(flightLogRepository).should(never()).save(any());
     }
 }
