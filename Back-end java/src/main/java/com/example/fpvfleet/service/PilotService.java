@@ -1,5 +1,8 @@
 package com.example.fpvfleet.service;
 
+import com.example.fpvfleet.aop.AuditAction;
+import com.example.fpvfleet.aop.Audited;
+import com.example.fpvfleet.aop.MaskPersonalData;
 import com.example.fpvfleet.dto.PilotDto;
 import com.example.fpvfleet.entity.Pilot;
 import com.example.fpvfleet.exception.ResourceNotFoundException;
@@ -21,6 +24,7 @@ public class PilotService {
 
     @Transactional(readOnly = true)
     @PreAuthorize("hasAnyRole('ADMIN', 'PILOT')")
+    @MaskPersonalData
     public List<PilotDto> getAllPilots() {
         return pilotRepository.findAll().stream()
                 .map(pilotMapper::toDto)
@@ -29,12 +33,14 @@ public class PilotService {
 
     @Transactional(readOnly = true)
     @PreAuthorize("hasAnyRole('ADMIN', 'PILOT')")
+    @MaskPersonalData
     public PilotDto getPilotById(Long id) {
         return pilotMapper.toDto(findPilot(id));
     }
 
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = AuditAction.CREATE, resource = "Pilot")
     public PilotDto createPilot(PilotDto pilotDto) {
         if (pilotRepository.findByUsername(pilotDto.getUsername()).isPresent()) {
             throw new IllegalArgumentException("Пілот з таким username вже існує");
@@ -49,6 +55,7 @@ public class PilotService {
 
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = AuditAction.UPDATE, resource = "Pilot")
     public PilotDto updatePilot(Long id, PilotDto pilotDto) {
         Pilot pilot = findPilot(id);
         pilotRepository.findByUsername(pilotDto.getUsername())
@@ -67,6 +74,7 @@ public class PilotService {
 
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = AuditAction.DELETE, resource = "Pilot")
     public void deletePilot(Long id) {
         pilotRepository.delete(findPilot(id));
     }

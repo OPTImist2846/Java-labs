@@ -1,5 +1,7 @@
 package com.example.fpvfleet.service;
 
+import com.example.fpvfleet.aop.AuditAction;
+import com.example.fpvfleet.aop.Audited;
 import com.example.fpvfleet.dto.EquipmentDto;
 import com.example.fpvfleet.entity.Equipment;
 import com.example.fpvfleet.entity.Pilot;
@@ -46,6 +48,7 @@ public class EquipmentService {
 
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'PILOT')")
+    @Audited(action = AuditAction.CREATE, resource = "Equipment")
     public EquipmentDto createEquipment(EquipmentDto equipmentDto) {
         Equipment equipment = equipmentMapper.toEntity(equipmentDto);
         equipment.setId(null);
@@ -55,6 +58,7 @@ public class EquipmentService {
 
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'PILOT')")
+    @Audited(action = AuditAction.UPDATE, resource = "Equipment")
     public EquipmentDto updateEquipment(Long id, EquipmentDto equipmentDto) {
         Equipment equipment = findEquipment(id);
         equipmentMapper.updateEntity(equipmentDto, equipment);
@@ -64,6 +68,7 @@ public class EquipmentService {
 
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = AuditAction.DELETE, resource = "Equipment")
     public void deleteEquipment(Long id) {
         equipmentRepository.delete(findEquipment(id));
     }

@@ -31,6 +31,11 @@ public class FlightLogController {
         return ResponseEntity.status(HttpStatus.CREATED).body(flightLogService.createLog(flightLogDto));
     }
 
+    @PostMapping("/batch")
+    public ResponseEntity<List<FlightLogDto>> createLogs(@RequestBody List<FlightLogDto> flightLogDtos) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(flightLogService.createLogs(flightLogDtos));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<FlightLogDto> updateLog(@PathVariable Long id, @RequestBody FlightLogDto flightLogDto) {
         return ResponseEntity.ok(flightLogService.updateLog(id, flightLogDto));

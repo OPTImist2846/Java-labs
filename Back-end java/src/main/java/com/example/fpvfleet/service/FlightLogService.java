@@ -1,5 +1,8 @@
 package com.example.fpvfleet.service;
 
+import com.example.fpvfleet.aop.AuditAction;
+import com.example.fpvfleet.aop.Audited;
+import com.example.fpvfleet.aop.RateLimited;
 import com.example.fpvfleet.dto.FlightLogDto;
 import com.example.fpvfleet.entity.Drone;
 import com.example.fpvfleet.entity.FlightLog;
@@ -41,6 +44,8 @@ public class FlightLogService {
 
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'PILOT')")
+    @Audited(action = AuditAction.CREATE, resource = "FlightLog")
+    @RateLimited(maxCalls = 5, windowSeconds = 60)
     public FlightLogDto createLog(FlightLogDto flightLogDto) {
         validate(flightLogDto);
         FlightLog log = flightLogMapper.toEntity(flightLogDto);
@@ -52,6 +57,18 @@ public class FlightLogService {
 
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'PILOT')")
+    public List<FlightLogDto> createLogs(List<FlightLogDto> flightLogDtos) {
+        if (flightLogDtos == null || flightLogDtos.isEmpty()) {
+            throw new IllegalArgumentException("Пакет журналів польотів порожній");
+        }
+        return flightLogDtos.stream()
+                .map(this::createLog)
+                .toList();
+    }
+
+    @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN', 'PILOT')")
+    @Audited(action = AuditAction.UPDATE, resource = "FlightLog")
     public FlightLogDto updateLog(Long id, FlightLogDto flightLogDto) {
         FlightLog log = findLog(id);
         validate(flightLogDto);
@@ -63,6 +80,7 @@ public class FlightLogService {
 
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = AuditAction.DELETE, resource = "FlightLog")
     public void deleteLog(Long id) {
         flightLogRepository.delete(findLog(id));
     }

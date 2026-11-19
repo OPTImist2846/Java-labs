@@ -1,12 +1,13 @@
 package com.example.fpvfleet.dto;
 
+import com.example.fpvfleet.aop.Identifiable;
 import lombok.Data;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import java.time.LocalDateTime;
 
 @Data
-public class FlightLogDto {
+public class FlightLogDto implements Identifiable {
     private Long id;
     private Long pilotId;
     private Long droneId;

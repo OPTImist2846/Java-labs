@@ -1,5 +1,6 @@
 package com.example.fpvfleet.ui;
 
+import com.example.fpvfleet.exception.RateLimitExceededException;
 import com.example.fpvfleet.exception.ResourceNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -47,7 +48,7 @@ public class UiControllerAdvice {
         return mav;
     }
 
-    @ExceptionHandler({ResourceNotFoundException.class, IllegalArgumentException.class})
+    @ExceptionHandler({ResourceNotFoundException.class, IllegalArgumentException.class, RateLimitExceededException.class})
     public String handleBusinessError(RuntimeException ex, HttpServletRequest request) {
         return redirectBack(request, ex.getMessage());
     }
