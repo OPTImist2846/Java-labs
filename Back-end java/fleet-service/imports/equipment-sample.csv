@@ -1,0 +1,8 @@
+pilot_username,name,type
+pilot,DJI Goggles 3,GOGGLES
+pilot,TX16S,RADIO
+pilot,Tattu R-Line 1300,BATTERY
+nobody,Ghost,RADIO
+pilot,,CAMERA
+broken line without commas
+pilot,ISDT Q8,CHARGER

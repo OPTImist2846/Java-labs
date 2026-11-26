@@ -637,3 +637,96 @@ instance-A), другий інстанс у ту саму секунду бло�
 Виклики до maintenance-service захищено повторами та автоматичним вимикачем у декораторі порту, тому решта
 коду не змінилась. Повторні POST-запити з ключем ідемпотентності не створюють дублікатів, а заплановане
 завдання виконується лише на одному інстансі завдяки блокуванню в БД.
+
+## Лабораторна робота №11. Auditing
+
+Мета: фіксувати, хто і коли створив або змінив дані, зберігати історію версій сутностей і виконувати
+пакетний імпорт CSV зі звітом про результат.
+
+### 1. Поля аудиту
+
+Pilot, Drone і Equipment успадковують `@MappedSuperclass Auditable` з полями `createdAt`, `createdBy`,
+`updatedAt`, `updatedBy` (`@CreatedDate`, `@CreatedBy`, `@LastModifiedDate`, `@LastModifiedBy`).
+`AuditingConfig` вмикає `@EnableJpaAuditing`. `AuditorAware` бере ім'я з `SecurityContext`, а якщо
+користувача немає (анонімний запит, Quartz-завдання, міграція), повертає `system`. Час береться з
+`Clock` застосунку, тому його можна підмінити в тестах. Колонки додано changeset 7, наявні рядки
+отримали `created_by = migration`.
+
+### 2. Історія змін (Envers)
+
+Ці сутності позначено `@Audited`. Кожна транзакція створює ревізію в `revinfo` з власним полем
+`username` (`FleetRevision` + `FleetRevisionListener`), а знімки рядків зберігаються в `pilots_aud`,
+`drones_aud`, `equipment_aud` (changeset 8, `revtype` 0/1/2 = ADD/MOD/DEL).
+
+`updatedAt` і `updatedBy` позначено `@NotAudited`. Автор і час кожної версії вже записані в ревізії,
+тому копіювати їх у кожен знімок немає сенсу, а без них таблиці історії не дублюють ці дані. Колекції
+пілота (`drones`, `equipment`, `flightLogs`) теж `@NotAudited`: зміни дронів і спорядження мають власну
+історію з `pilot_id`.
+
+`GET /api/v1/history/{pilots|drones|equipment}/{id}` (лише ADMIN) повертає всі ревізії з номером, типом,
+автором, часом і знімком полів. Невідомий тип дає 400, сутність без історії дає 404.
+
+### 3. Пакетний імпорт спорядження (Spring Batch)
+
+Job `equipmentImportJob` має один chunk-крок `equipmentImportStep`.
+
+- Reader: `FlatFileItemReader` з власним `EquipmentLineMapper`, який зберігає номер рядка.
+- Processor `EquipmentImportProcessor` створює нове спорядження, оновлює тип наявного (пошук за пілотом
+  і назвою) або повертає `null`, якщо нічого не змінилось. Такий рядок рахується у `filterCount`.
+- Writer: `saveAll` для всього chunk.
+- Розмір chunk і ліміт пропусків задаються в `fleet.import.chunk-size` і `fleet.import.skip-limit`
+  (змінні `FLEET_IMPORT_CHUNK_SIZE`, `FLEET_IMPORT_SKIP_LIMIT`).
+- Пропускаються `FlatFileParseException` (неправильна кількість колонок) і `ImportValidationException`
+  (невідомий пілот, порожні поля). `ImportSkipLogger` пише в лог номер рядка й причину. Після перевищення
+  ліміту запуск отримує статус FAILED.
+- `ImportIdentityListener` ставить на час кроку власну ідентичність `csv-import`. Тому `created_by`,
+  `updated_by` і автор ревізії Envers показують, що зміни зробив імпорт, а не `system`.
+- Запуск асинхронний через окремий `TaskExecutorJobOperator`.
+
+REST (лише ADMIN):
+
+- `POST /api/v1/imports/equipment?file=equipment-sample.csv` повертає 202, `id` запуску і заголовок `Location`.
+- `GET /api/v1/imports/{id}` повертає статус, час і лічильники read/write/filter/skip, а для FAILED ще й причину.
+- Повторний запуск того самого файлу з тим самим вмістом повертає 409: ідентифікуючий параметр
+  `checksum` (ім'я + SHA-256) дає той самий JobInstance. Змінений вміст створює новий запуск, а
+  `force=true` додає параметр `run.id` і запускає імпорт ще раз.
+- Файл шукається лише в каталозі `fleet.import.directory` (`FLEET_IMPORT_DIR`, типово `imports`).
+  Ім'я перевіряється регулярним виразом (латиниця, цифри, `.`, `_`, `-`, розширення `.csv`), а
+  нормалізований шлях має лежати безпосередньо в цьому каталозі. Тому `../../pom.xml` дає 400, а
+  відсутній файл дає 404.
+
+Таблиці Spring Batch створює Liquibase (changeset 9, скрипт `sql/spring-batch-mysql.sql`), тому
+`spring.batch.jdbc.initialize-schema: never`, а `spring.batch.job.enabled: false` не дає запускати
+job під час старту.
+
+Зразок `fleet-service/imports/equipment-sample.csv` містить коректні рядки, невідомого пілота, порожню
+назву і зламаний рядок. Замініть `pilot` на ім'я наявного пілота.
+
+### Перевірка
+
+Результат живого запуску:
+
+- Перший імпорт: прочитано 6, записано 4, пропущено 3 (рядки 5, 6, 7 з причинами в лозі).
+- Повтор: 409.
+- Після зміни типу одного рядка: записано 1, без змін 3.
+- `force=true`: записано 0, без змін 4.
+- Файл з 12 невідомими пілотами: FAILED після 10 пропусків.
+- Path traversal: 400. Пілот: 403.
+- Історія TX16S: ADD і MOD від `csv-import`.
+- Пілот, створений через REST: `created_by` і автор ревізії `admin`.
+
+### Тестування
+
+- Юніт-тести: `EquipmentLineMapperTest`, `EquipmentImportProcessorTest` (створення, оновлення, фільтр,
+  валідація), `EquipmentImportServiceTest` (параметри ідентичності, force, 409, path traversal, 404,
+  checksum, лічильники статусу), `ImportListenersTest`, `CurrentAuditorTest`.
+- `AuditingHistoryIT` (Testcontainers MySQL, схема з Liquibase і `ddl-auto=validate`) перевіряє
+  заповнення полів аудиту, fallback `system` і ревізії ADD/MOD/DEL з авторами.
+
+У колекції `http/fpv-fleet.http` додано розділ 19.
+
+### Висновок
+
+Кожен запис тепер має автора й час створення та зміни, а Envers зберігає повну історію версій з автором
+ревізії. Пакетний імпорт обробляє файл частинами, пропускає й журналює погані рядки, повідомляє точні
+лічильники, не імпортує той самий файл двічі без явного `force` і не читає файли поза каталогом імпорту.

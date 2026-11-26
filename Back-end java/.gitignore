@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Lab 11 imports ###
+fleet-service/imports/*
+!fleet-service/imports/equipment-sample.csv

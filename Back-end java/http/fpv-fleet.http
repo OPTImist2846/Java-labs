@@ -889,3 +889,62 @@ Authorization: Bearer {{pilotToken}}
     client.test("200 when up, 503 when down or circuit open",
         () => client.assert(response.status === 200 || response.status === 503));
 %}
+
+### 19.1 Lab 11: імпорт спорядження з CSV (ADMIN) -> 202 з id запуску
+POST {{api}}/imports/equipment?file=equipment-sample.csv
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("accepted or already imported", () => client.assert(response.status === 202 || response.status === 409));
+    if (response.status === 202) {
+        client.global.set("importId", response.body.id);
+    }
+%}
+
+### 19.2 Lab 11: статус імпорту з лічильниками read/write/filter/skip -> 200
+GET {{api}}/imports/{{importId}}
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("status", () => client.assert(response.status === 200));
+%}
+
+### 19.3 Lab 11: повторний імпорт того самого файлу -> 409
+POST {{api}}/imports/equipment?file=equipment-sample.csv
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("conflict", () => client.assert(response.status === 409));
+%}
+
+### 19.4 Lab 11: примусовий повтор -> 202
+POST {{api}}/imports/equipment?file=equipment-sample.csv&force=true
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("forced", () => client.assert(response.status === 202));
+%}
+
+### 19.5 Lab 11: спроба вийти за межі каталогу імпорту -> 400
+POST {{api}}/imports/equipment?file=..%2F..%2Fpom.xml
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("traversal rejected", () => client.assert(response.status === 400));
+%}
+
+### 19.6 Lab 11: пілот не може запускати імпорт -> 403
+POST {{api}}/imports/equipment?file=equipment-sample.csv
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("forbidden", () => client.assert(response.status === 403));
+%}
+
+### 19.7 Lab 11: історія змін пілота (ADMIN) -> 200 або 404, якщо змін ще не було
+GET {{api}}/history/pilots/1
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("history", () => client.assert(response.status === 200 || response.status === 404));
+%}

@@ -30,6 +30,12 @@ spring:
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
 
+  batch:
+    job:
+      enabled: false
+    jdbc:
+      initialize-schema: never
+
   quartz:
     job-store-type: jdbc
     jdbc:
@@ -101,6 +107,10 @@ resilience4j:
           - com.example.fpvfleet.maintenance.MaintenanceDataNotFoundException
 
 fleet:
+  import:
+    directory: ${FLEET_IMPORT_DIR:imports}
+    chunk-size: ${FLEET_IMPORT_CHUNK_SIZE:5}
+    skip-limit: ${FLEET_IMPORT_SKIP_LIMIT:10}
   scheduling:
     time-zone: Europe/Kyiv
     audit-cleanup-cron: "0 0 3 * * ?"

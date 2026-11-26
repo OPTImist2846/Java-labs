@@ -1,7 +1,9 @@
 package com.example.fpvfleet.entity;
 
+import com.example.fpvfleet.audit.Auditable;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.envers.Audited;
 
 @Entity
 @Table(name = "drones")
@@ -11,7 +13,8 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Drone {
+@Audited
+public class Drone extends Auditable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
