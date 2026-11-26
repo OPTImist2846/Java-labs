@@ -568,3 +568,48 @@ Authorization: Bearer {{adminToken}}
 > {%
     client.test("pilot deleted", () => client.assert(response.status === 204));
 %}
+
+### 15.1 Lab 6: розклад Quartz із БД (ADMIN) -> 200, два завдання і три тригери
+GET {{api}}/scheduler/jobs
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("two jobs", () => client.assert(response.status === 200 && response.body.length === 2));
+    const audit = response.body.find(job => job.name === "audit-cleanup");
+    client.test("audit job has two triggers", () => client.assert(audit.triggers.length === 2));
+    client.test("monthly trigger overrides retentionDays", () => client.assert(
+        audit.triggers.find(t => t.name === "audit-cleanup-monthly-deep").overrides.retentionDays === 30));
+    client.test("cron uses Europe/Kyiv", () => client.assert(audit.triggers[0].timeZone === "Europe/Kyiv"));
+%}
+
+### 15.2 Lab 6: розклад недоступний для PILOT -> 403
+GET {{api}}/scheduler/jobs
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("pilot forbidden", () => client.assert(response.status === 403));
+%}
+
+### 15.3 Lab 6: ручний запуск перерахунку статистики -> 202
+POST {{api}}/scheduler/jobs/fleet-reporting/flight-stats/run
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("job triggered", () => client.assert(response.status === 202));
+%}
+
+### 15.4 Lab 6: статистика польотів пілотів після запуску -> 200
+GET {{api}}/stats/pilots
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("stats available", () => client.assert(response.status === 200 && response.body.length > 0));
+%}
+
+### 15.5 Lab 6: неіснуюче завдання -> 404
+POST {{api}}/scheduler/jobs/fleet-reporting/unknown-job/run
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("unknown job", () => client.assert(response.status === 404));
+%}
