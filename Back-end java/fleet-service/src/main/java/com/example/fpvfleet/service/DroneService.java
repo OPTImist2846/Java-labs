@@ -1,6 +1,8 @@
 package com.example.fpvfleet.service;
 
 import com.example.fpvfleet.aop.AuditAction;
+import com.example.fpvfleet.common.event.DroneDecommissionedEvent;
+import com.example.fpvfleet.common.event.DroneRegisteredEvent;
 import com.example.fpvfleet.aop.Audited;
 import com.example.fpvfleet.dto.DroneDto;
 import com.example.fpvfleet.entity.Drone;
@@ -10,11 +12,14 @@ import com.example.fpvfleet.mapper.DroneMapper;
 import com.example.fpvfleet.repository.DroneRepository;
 import com.example.fpvfleet.repository.PilotRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +28,7 @@ public class DroneService {
     private final DroneRepository droneRepository;
     private final PilotRepository pilotRepository;
     private final DroneMapper droneMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     @PreAuthorize("hasAnyRole('ADMIN', 'PILOT')")
@@ -53,7 +59,10 @@ public class DroneService {
         Drone drone = droneMapper.toEntity(droneDto);
         drone.setId(null);
         drone.setPilot(findPilot(droneDto.getPilotId()));
-        return droneMapper.toDto(droneRepository.save(drone));
+        Drone saved = droneRepository.save(drone);
+        eventPublisher.publishEvent(new DroneRegisteredEvent(UUID.randomUUID(), Instant.now(),
+                saved.getId(), saved.getName(), saved.getFrameSize(), saved.getPilot().getId()));
+        return droneMapper.toDto(saved);
     }
 
     @Transactional
@@ -71,6 +80,7 @@ public class DroneService {
     @Audited(action = AuditAction.DELETE, resource = "Drone")
     public void deleteDrone(Long id) {
         droneRepository.delete(findDrone(id));
+        eventPublisher.publishEvent(new DroneDecommissionedEvent(UUID.randomUUID(), Instant.now(), id));
     }
 
     private Drone findDrone(Long id) {

@@ -3,6 +3,7 @@ package com.example.fpvfleet.service;
 import com.example.fpvfleet.aop.AuditAction;
 import com.example.fpvfleet.aop.Audited;
 import com.example.fpvfleet.aop.RateLimited;
+import com.example.fpvfleet.common.event.FlightLoggedEvent;
 import com.example.fpvfleet.dto.FlightLogDto;
 import com.example.fpvfleet.entity.Drone;
 import com.example.fpvfleet.entity.FlightLog;
@@ -13,11 +14,14 @@ import com.example.fpvfleet.repository.DroneRepository;
 import com.example.fpvfleet.repository.FlightLogRepository;
 import com.example.fpvfleet.repository.PilotRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +31,7 @@ public class FlightLogService {
     private final PilotRepository pilotRepository;
     private final DroneRepository droneRepository;
     private final FlightLogMapper flightLogMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     @PreAuthorize("hasAnyRole('ADMIN', 'PILOT')")
@@ -52,7 +57,11 @@ public class FlightLogService {
         log.setId(null);
         log.setPilot(findPilot(flightLogDto.getPilotId()));
         log.setDrone(findDrone(flightLogDto.getDroneId()));
-        return flightLogMapper.toDto(flightLogRepository.save(log));
+        FlightLog saved = flightLogRepository.save(log);
+        eventPublisher.publishEvent(new FlightLoggedEvent(UUID.randomUUID(), Instant.now(), saved.getId(),
+                saved.getDrone() == null ? null : saved.getDrone().getId(), saved.getPilot().getId(),
+                saved.getDurationMinutes(), saved.getFlightDate()));
+        return flightLogMapper.toDto(saved);
     }
 
     @Transactional

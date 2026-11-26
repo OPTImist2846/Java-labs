@@ -1,0 +1,7 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8081/realms/fpv-fleet
+          jwk-set-uri: http://keycloak:8080/realms/fpv-fleet/protocol/openid-connect/certs

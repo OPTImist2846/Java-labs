@@ -65,7 +65,7 @@ class SelfInvocationTest {
 
         MutableClock clock = new MutableClock(Instant.parse("2026-11-19T10:00:00Z"));
         FlightLogMapper mapper = Mappers.getMapper(FlightLogMapper.class);
-        FlightLogService target = new FlightLogService(flightLogRepository, pilotRepository, droneRepository, mapper);
+        FlightLogService target = new FlightLogService(flightLogRepository, pilotRepository, droneRepository, mapper, event -> { });
 
         AspectJProxyFactory factory = new AspectJProxyFactory(target);
         factory.setProxyTargetClass(true);

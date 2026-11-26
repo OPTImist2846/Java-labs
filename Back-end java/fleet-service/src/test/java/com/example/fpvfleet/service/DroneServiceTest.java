@@ -1,5 +1,7 @@
 package com.example.fpvfleet.service;
 
+import com.example.fpvfleet.common.event.DroneDecommissionedEvent;
+import com.example.fpvfleet.common.event.DroneRegisteredEvent;
 import com.example.fpvfleet.dto.DroneDto;
 import com.example.fpvfleet.entity.Drone;
 import com.example.fpvfleet.entity.Pilot;
@@ -16,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +38,9 @@ class DroneServiceTest {
 
     @Mock
     private PilotRepository pilotRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Spy
     private DroneMapper droneMapper = Mappers.getMapper(DroneMapper.class);
@@ -122,6 +128,12 @@ class DroneServiceTest {
         assertThat(saved.getPilot()).isSameAs(owner);
         assertThat(result.getId()).isEqualTo(10L);
         assertThat(result.getPilotId()).isEqualTo(1L);
+        then(eventPublisher).should().publishEvent(org.mockito.ArgumentMatchers.<Object>argThat(event ->
+                event instanceof DroneRegisteredEvent registered
+                        && registered.droneId().equals(10L)
+                        && registered.droneName().equals("Nazgul")
+                        && registered.pilotId().equals(1L)
+                        && registered.eventId() != null));
     }
 
     @Test
@@ -142,6 +154,7 @@ class DroneServiceTest {
                 .hasMessageContaining("99");
 
         then(droneRepository).should(never()).save(any());
+        then(eventPublisher).shouldHaveNoInteractions();
     }
 
     @Test
@@ -186,6 +199,8 @@ class DroneServiceTest {
 
         then(droneRepository).should().delete(droneCaptor.capture());
         assertThat(droneCaptor.getValue()).isSameAs(existing);
+        then(eventPublisher).should().publishEvent(org.mockito.ArgumentMatchers.<Object>argThat(event ->
+                event instanceof DroneDecommissionedEvent decommissioned && decommissioned.droneId().equals(10L)));
     }
 
     @Test
@@ -196,6 +211,7 @@ class DroneServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
 
         then(droneRepository).should(never()).delete(any());
+        then(eventPublisher).shouldHaveNoInteractions();
     }
 
     private static Pilot pilot(Long id) {

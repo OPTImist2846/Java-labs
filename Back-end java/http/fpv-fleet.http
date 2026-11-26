@@ -613,3 +613,93 @@ Authorization: Bearer {{adminToken}}
 > {%
     client.test("unknown job", () => client.assert(response.status === 404));
 %}
+
+### 16.1 Lab 8: пілот для демонстрації подій -> 201
+POST {{api}}/pilots
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "username": "broker_{{$randomInt}}",
+  "email": "broker_{{$randomInt}}@fpv.local",
+  "role": "PILOT"
+}
+
+> {%
+    client.test("pilot created", () => client.assert(response.status === 201));
+    client.global.set("brokerPilotId", response.body.id);
+%}
+
+### 16.2 Lab 8: реєстрація дрона публікує DroneRegisteredEvent -> 201
+POST {{api}}/drones
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Broker Nazgul",
+  "frameSize": "5 inch",
+  "pilotId": {{brokerPilotId}}
+}
+
+> {%
+    client.test("drone created", () => client.assert(response.status === 201));
+    client.global.set("brokerDroneId", response.body.id);
+%}
+
+### 16.3 Lab 8: журнал польоту публікує FlightLoggedEvent -> 201
+POST {{api}}/flight-logs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "pilotId": {{brokerPilotId}},
+  "droneId": {{brokerDroneId}},
+  "environment": "field",
+  "durationMinutes": 35,
+  "flightDate": "2026-11-26T18:00:00"
+}
+
+> {%
+    client.test("flight log created", () => client.assert(response.status === 201));
+%}
+
+### 16.4 Lab 8: maintenance-service отримав обидві події (за кілька секунд) -> 200
+GET {{maintenanceApi}}/maintenance/drones/{{brokerDroneId}}
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("record created by consumer", () => client.assert(response.status === 200));
+    client.test("flight minutes counted", () => client.assert(response.body.minutesSinceService === 35));
+    client.test("drone name from event", () => client.assert(response.body.droneName === "Broker Nazgul"));
+%}
+
+### 16.5 Lab 8: невдала дія не публікує подію (неіснуючий пілот) -> 404
+POST {{api}}/drones
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Ghost",
+  "frameSize": "5 inch",
+  "pilotId": 999999
+}
+
+> {%
+    client.test("failed action", () => client.assert(response.status === 404));
+%}
+
+### 16.6 Lab 8: видалення дрона публікує DroneDecommissionedEvent -> 204
+DELETE {{api}}/drones/{{brokerDroneId}}
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("drone deleted", () => client.assert(response.status === 204));
+%}
+
+### 16.7 Lab 8: дрон позначено списаним у maintenance-service -> 200
+GET {{maintenanceApi}}/maintenance/drones/{{brokerDroneId}}
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("decommissioned", () => client.assert(response.body.state === "DECOMMISSIONED"));
+%}

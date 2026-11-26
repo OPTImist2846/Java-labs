@@ -6,5 +6,6 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <include file="db/changelog/v1-drone-maintenance.xml"/>
+    <include file="db/changelog/v2-processed-events.xml"/>
 
 </databaseChangeLog>

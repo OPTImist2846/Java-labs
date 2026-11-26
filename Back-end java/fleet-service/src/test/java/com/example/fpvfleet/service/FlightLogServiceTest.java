@@ -1,5 +1,6 @@
 package com.example.fpvfleet.service;
 
+import com.example.fpvfleet.common.event.FlightLoggedEvent;
 import com.example.fpvfleet.dto.FlightLogDto;
 import com.example.fpvfleet.entity.Drone;
 import com.example.fpvfleet.entity.FlightLog;
@@ -22,6 +23,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -45,6 +47,9 @@ class FlightLogServiceTest {
 
     @Mock
     private PilotRepository pilotRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private DroneRepository droneRepository;
@@ -122,6 +127,11 @@ class FlightLogServiceTest {
         assertThat(saved.getDurationMinutes()).isEqualTo(12);
         assertThat(saved.getFlightDate()).isEqualTo(FLIGHT_DATE);
         assertThat(result.getId()).isEqualTo(30L);
+        then(eventPublisher).should().publishEvent(org.mockito.ArgumentMatchers.<Object>argThat(event ->
+                event instanceof FlightLoggedEvent logged
+                        && logged.flightLogId().equals(30L)
+                        && logged.droneId().equals(10L)
+                        && logged.durationMinutes() == 12));
     }
 
     @Test
@@ -147,6 +157,7 @@ class FlightLogServiceTest {
                 .hasMessageContaining("99");
 
         then(flightLogRepository).should(never()).save(any());
+        then(eventPublisher).shouldHaveNoInteractions();
     }
 
     @Test

@@ -388,3 +388,84 @@ docker compose up -d
 Застосунок розділено на два незалежні сервіси та бібліотеку спільних DTO з єдиним батьківським POM.
 Сервіси мають власні точки входу, конфігурацію, порти, бази даних, тести й Docker-образи і не залежать
 один від одного.
+
+## Лабораторна робота №8. Message brokers
+
+**Завдання:** зв'язати два сервіси через брокер повідомлень, щоб відправник не чекав на отримувача, а
+жодна подія не губилась, навіть якщо отримувач тимчасово недоступний.
+
+Брокер: **RabbitMQ 4.1** (`compose.yml`, консоль керування http://localhost:15672, `guest/guest`).
+
+### Бізнес-дії та реакція
+
+| Дія у fleet-service | Подія (routing key) | Що робить maintenance-service |
+|---|---|---|
+| Реєстрація дрона `POST /api/v1/drones` | `DroneRegisteredEvent` (`drone.registered`) | створює запис обслуговування дрона |
+| Новий журнал польоту `POST /api/v1/flight-logs` | `FlightLoggedEvent` (`flight.logged`) | додає хвилини польоту до нальоту з моменту обслуговування |
+| Видалення дрона `DELETE /api/v1/drones/{id}` | `DroneDecommissionedEvent` (`drone.decommissioned`) | позначає дрон як списаний |
+
+Результат видно через `GET http://localhost:8082/api/v1/maintenance/drones/{droneId}`: наліт, кількість
+польотів, хвилини до обслуговування, ознака `serviceDue` і стан `ACTIVE`/`DECOMMISSIONED`.
+
+Події описано як record-класи в модулі `common` (`com.example.fpvfleet.common.event`) і серіалізуються в
+JSON через `JacksonJsonMessageConverter`. fleet-service публікує їх у durable topic exchange
+`fleet.events`, maintenance-service слухає три durable черги `maintenance.*`, прив'язані до exchange за
+routing key.
+
+### Виконання сценаріїв
+
+**Сценарій 1. Одна дія, одна подія, видимий результат.** `DroneService` і `FlightLogService` після
+збереження публікують подію через `ApplicationEventPublisher`, а `FleetEventRelay` відправляє її в RabbitMQ.
+`FleetEventsListener` у maintenance-service передає подію в `FleetEventHandler`, який оновлює таблицю
+`drone_maintenance`. Перевірено наживо: після створення дрона й польоту на 35 хв запис обслуговування
+показує `totalFlightMinutes: 35`, `flightsSinceService: 1`.
+
+**Сценарій 2. Публікація лише після коміту.** Методи `FleetEventRelay` позначені
+`@TransactionalEventListener(phase = AFTER_COMMIT)`, тому повідомлення відправляється тільки після успішного
+коміту транзакції сервісу. Якщо дія падає з помилкою або транзакція відкочується, подія не публікується.
+Це перевіряє `PublishAfterCommitIT` (MySQL у Testcontainers): успішне створення дає рівно одну подію, а
+створення дрона всередині транзакції, яка потім відкочується, і створення з неіснуючим пілотом не дають
+жодної.
+
+**Сценарій 3. Без HTTP і без чужих класів.** У цьому процесі сервіси не викликають один одного по HTTP.
+maintenance-service залежить лише від `common` (`./mvnw dependency:tree -pl maintenance-service`), класів
+fleet-service він не бачить.
+
+**Сценарій 4. Споживач зупинений.** Черги, exchange і повідомлення durable (`deliveryMode PERSISTENT`), дані
+RabbitMQ зберігаються у volume. Перевірено наживо: при зупиненому maintenance-service два нові польоти
+отримали відповідь 201, у черзі `maintenance.flight-logged` лежало 2 повідомлення, після запуску
+maintenance-service обидва оброблено (наліт 35 + 20 + 40 = 95 хв, черга порожня). Повідомлення, які не
+вдалося обробити після 3 спроб, потрапляють у `maintenance.dead-letters`, а не зникають і не зациклюються.
+
+**Сценарій 5. Повторна подія.** Кожна подія має `eventId` (UUID). `FleetEventHandler` в одній транзакції
+застосовує зміну і записує `eventId` у таблицю `processed_events`; якщо такий `eventId` уже є, подія
+пропускається. `FleetEventHandlerTest` надсилає ту саму подію двічі й перевіряє, що наліт і кількість
+польотів після другої обробки такі самі, як після першої, а дві різні події враховуються обидві.
+
+**Сценарій 6. Адреса брокера.** `spring.rabbitmq.host: ${RABBITMQ_HOST:localhost}`: з IDE сервіси
+використовують `localhost`, а в `compose.yml` для контейнерів задано `RABBITMQ_HOST: rabbitmq`, тобто ім'я
+сервісу.
+
+### Запуск
+
+З IDE (інфраструктура в Docker, сервіси локально):
+
+```
+docker compose up -d
+./mvnw -pl fleet-service spring-boot:run
+./mvnw -pl maintenance-service spring-boot:run
+```
+
+Усе в Docker (додатково MySQL у контейнері на порту 3307):
+
+```
+./mvnw package -DskipTests
+docker compose --profile apps up -d --build
+```
+
+У колекції `http/fpv-fleet.http` додано розділ 16.
+
+### Висновок
+
+fleet-service і maintenance-service обмінюються подіями через RabbitMQ без прямих HTTP-викликів. Події
+публікуються лише після коміту, не губляться при зупиненому споживачі й обробляються ідемпотентно.
