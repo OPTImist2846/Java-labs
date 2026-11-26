@@ -48,3 +48,10 @@ maintenance:
     server:
       enabled: ${MAINTENANCE_GRPC_ENABLED:false}
       port: ${MAINTENANCE_GRPC_PORT:9092}
+  reminder:
+    enabled: true
+    instance-id: ${INSTANCE_ID:maintenance-${server.port}}
+    cron: "*/20 * * * * *"
+    zone: Europe/Kyiv
+    lock-at-most-for: PT1M
+    lock-at-least-for: PT15S

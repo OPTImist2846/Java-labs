@@ -10,5 +10,6 @@
     <include file="db/changelog/changesets/v3-audit-log.xml"/>
     <include file="db/changelog/changesets/v4-quartz-tables.xml"/>
     <include file="db/changelog/changesets/v5-pilot-flight-stats.xml"/>
+    <include file="db/changelog/changesets/v6-idempotency-records.xml"/>
 
 </databaseChangeLog>

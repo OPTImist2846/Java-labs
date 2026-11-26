@@ -7,5 +7,6 @@
 
     <include file="db/changelog/v1-drone-maintenance.xml"/>
     <include file="db/changelog/v2-processed-events.xml"/>
+    <include file="db/changelog/v3-shedlock.xml"/>
 
 </databaseChangeLog>

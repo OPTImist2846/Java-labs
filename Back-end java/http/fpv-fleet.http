@@ -801,3 +801,91 @@ Authorization: Bearer {{pilotToken}}
     client.test("200 when up, 503 when maintenance-service is stopped",
         () => client.assert(response.status === 200 || response.status === 503));
 %}
+
+### 18.1 Lab 10: перший запит з Idempotency-Key створює журнал -> 201
+POST {{api}}/flight-logs
+Authorization: Bearer {{pilotToken}}
+Idempotency-Key: lab10-{{$timestamp}}
+Content-Type: application/json
+
+{
+  "pilotId": {{lookupPilotId}},
+  "environment": "indoor",
+  "durationMinutes": 7,
+  "flightDate": "2026-11-26T20:00:00"
+}
+
+> {%
+    client.test("created", () => client.assert(response.status === 201));
+    client.global.set("idemKey", request.headers.findByName("Idempotency-Key"));
+    client.global.set("idemLogId", response.body.id);
+%}
+
+### 18.2 Lab 10: повтор з тим самим ключем повертає ту саму відповідь -> 201 без нового запису
+POST {{api}}/flight-logs
+Authorization: Bearer {{pilotToken}}
+Idempotency-Key: {{idemKey}}
+Content-Type: application/json
+
+{
+  "pilotId": {{lookupPilotId}},
+  "environment": "indoor",
+  "durationMinutes": 7,
+  "flightDate": "2026-11-26T20:00:00"
+}
+
+> {%
+    client.test("same id", () => client.assert(String(response.body.id) === String(client.global.get("idemLogId"))));
+    client.test("replayed", () => client.assert(response.headers.valueOf("Idempotency-Replayed") === "true"));
+%}
+
+### 18.3 Lab 10: той самий ключ від іншого користувача -> новий запис
+POST {{api}}/flight-logs
+Authorization: Bearer {{adminToken}}
+Idempotency-Key: {{idemKey}}
+Content-Type: application/json
+
+{
+  "pilotId": {{lookupPilotId}},
+  "environment": "indoor",
+  "durationMinutes": 7,
+  "flightDate": "2026-11-26T20:00:00"
+}
+
+> {%
+    client.test("separate request", () => client.assert(String(response.body.id) !== String(client.global.get("idemLogId"))));
+%}
+
+### 18.4 Lab 10: той самий ключ з іншим тілом -> 422
+POST {{api}}/flight-logs
+Authorization: Bearer {{pilotToken}}
+Idempotency-Key: {{idemKey}}
+Content-Type: application/json
+
+{
+  "pilotId": {{lookupPilotId}},
+  "environment": "indoor",
+  "durationMinutes": 8,
+  "flightDate": "2026-11-26T20:00:00"
+}
+
+> {%
+    client.test("different payload", () => client.assert(response.status === 422));
+%}
+
+### 18.5 Lab 10: запуски завдання ShedLock (ADMIN, maintenance-service) -> 200
+GET {{maintenanceApi}}/maintenance/reminder-runs?limit=10
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("runs listed", () => client.assert(response.status === 200));
+%}
+
+### 18.6 Lab 10: зупиніть maintenance-service і виконайте кілька разів -> 503, далі 503 з повідомленням про розімкнений вимикач
+GET {{api}}/drones/{{lookupDroneId}}/maintenance
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("200 when up, 503 when down or circuit open",
+        () => client.assert(response.status === 200 || response.status === 503));
+%}

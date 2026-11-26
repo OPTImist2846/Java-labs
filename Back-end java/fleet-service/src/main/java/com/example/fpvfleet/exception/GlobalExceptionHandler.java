@@ -2,6 +2,7 @@ package com.example.fpvfleet.exception;
 
 import com.example.fpvfleet.common.api.ErrorResponse;
 import com.example.fpvfleet.maintenance.DroneNotAirworthyException;
+import com.example.fpvfleet.maintenance.MaintenanceCircuitOpenException;
 import com.example.fpvfleet.maintenance.MaintenanceDataNotFoundException;
 import com.example.fpvfleet.maintenance.MaintenanceUnavailableException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,6 +45,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaintenanceUnavailableException.class)
     public ResponseEntity<ErrorResponse> handleMaintenanceUnavailable(MaintenanceUnavailableException ex,
                                                                       HttpServletRequest request) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(MaintenanceCircuitOpenException.class)
+    public ResponseEntity<ErrorResponse> handleCircuitOpen(MaintenanceCircuitOpenException ex, HttpServletRequest request) {
         return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
     }
 
