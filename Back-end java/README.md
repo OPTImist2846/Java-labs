@@ -9,10 +9,14 @@ Back-end розробка на Java. Система обліку FPV-пілот�
 
 ```
 docker compose up -d
-./mvnw spring-boot:run
+./mvnw install -DskipTests
+./mvnw -pl fleet-service spring-boot:run
+./mvnw -pl maintenance-service spring-boot:run
 ```
 
-Застосунок: http://localhost:8080, Keycloak: http://localhost:8081.
+Сервіси: fleet-service http://localhost:8080, maintenance-service http://localhost:8082,
+Keycloak: http://localhost:8081. Починаючи з лабораторної №7 проєкт складається з модулів
+`common`, `fleet-service` і `maintenance-service`, код лабораторних 1–6 знаходиться в `fleet-service`.
 Користувачі Keycloak: `admin/admin` (ADMIN, PILOT), `pilot/pilot` (PILOT), `viewer/viewer` (без ролей).
 
 ## Лабораторна робота №1. Spring Security
@@ -62,7 +66,7 @@ docker compose up -d
 **Завдання:** покрити існуючий код unit-тестами щонайменше на 60%, щоб переконатися, що бізнес-логіка
 поводиться так, як задумано, і виявити проблеми в коді.
 
-**Запуск тестів:** `./mvnw verify`. Звіт покриття JaCoCo з'являється в `target/site/jacoco/index.html`,
+**Запуск тестів:** `./mvnw verify`. Звіт покриття JaCoCo з'являється в `fleet-service/target/site/jacoco/index.html`,
 збірка падає, якщо покриття рядків нижче 60%.
 
 **Результат:** 129 тестів, усі проходять. Покриття рядків 87.8%, інструкцій 89%.
@@ -124,8 +128,8 @@ lower-bounded wildcards.
 демонструє клас `Lab3Demo`: його можна запустити в IntelliJ або командою
 
 ```
-./mvnw compile
-java -cp target/classes com.example.fpvfleet.lab3.Lab3Demo
+./mvnw -pl fleet-service -am compile
+java -cp fleet-service/target/classes com.example.fpvfleet.lab3.Lab3Demo
 ```
 
 ### Виконання завдань
@@ -321,3 +325,66 @@ changeset'и Liquibase, перевіряє наявність усіх 11 таб
 Регулярні задачі винесено в Quartz із JDBC-сховищем, схема якого керується Liquibase. Розклад зберігається
 в БД і переживає перезапуск, завдання легкі й ідемпотентні, а параметри, misfire, часовий пояс і поведінка
 при збої задані явно та перевірені тестами.
+
+## Лабораторна робота №7. Multi-module Maven
+
+**Завдання:** розділити застосунок на незалежні сервіси в одному репозиторії з єдиним процесом збірки,
+щоб кожен сервіс можна було запускати, тестувати й розгортати окремо.
+
+### Структура
+
+```
+Back-end java/
+  pom.xml                  батьківський POM, packaging pom
+  common/                  спільні об'єкти (DTO), без main і без Spring Boot
+  fleet-service/           пілоти, дрони, обладнання, журнали польотів, UI, Quartz; порт 8080
+  maintenance-service/     облік обслуговування дронів; порт 8082
+  compose.yml              інфраструктура (Keycloak)
+```
+
+**fleet-service** містить увесь код лабораторних 1–6. **maintenance-service** відповідає за окрему
+предметну частину: наліт кожного дрона з моменту останнього обслуговування, ознаку «потрібне
+обслуговування» (межа `maintenance.service-interval-minutes`, 600 хв) і списання дрона. Він має власну базу
+`fpv_maintenance` зі своїми міграціями Liquibase і REST API `/api/v1/maintenance/drones`, захищений тим самим
+Keycloak (`GET` для ADMIN і PILOT, обслуговування лише ADMIN).
+
+### Виконання сценаріїв
+
+**Сценарій 1. Кореневий POM.** `pom.xml` має `<packaging>pom</packaging>` і секцію `<modules>` з `common`,
+`fleet-service` і `maintenance-service`. Елемент `<parent>` кожного модуля вказує на `fpv-fleet-parent`
+через `relativePath ../pom.xml`. Команда `./mvnw verify` з кореня збирає й тестує всі модулі.
+
+**Сценарій 2. Спільні залежності.** Lombok і `spring-boot-starter-test`, які потрібні всім модулям,
+оголошено лише в `<dependencies>` кореневого POM. У кореневому POM також зібрано спільні елементи:
+версії в `<dependencyManagement>` (модуль `common`, MapStruct), налаштування компілятора з
+annotation processors, а в `<pluginManagement>` конфігурацію JaCoCo з порогом 60% і failsafe.
+
+**Сценарій 3. Окремий сервіс.** Кожен сервіс має власний головний клас (`FleetServiceApplication`,
+`MaintenanceServiceApplication`), власний `application.yml` з різними портами (`8080` і `8082`, можна
+перевизначити змінною `SERVER_PORT`), власні тести, `Dockerfile` і плагін `spring-boot-maven-plugin`,
+оголошений саме в POM-файлі модуля.
+
+**Сценарій 4. Незалежність сервісів.** `./mvnw dependency:tree -pl fleet-service,maintenance-service`
+показує, що жоден сервіс не залежить від іншого. Обидва залежать лише від `common`, який містить виключно
+спільні об'єкти, наразі `ErrorResponse`, тобто однаковий формат помилки API обох сервісів.
+
+### Запуск
+
+```
+docker compose up -d
+./mvnw -pl fleet-service spring-boot:run
+./mvnw -pl maintenance-service spring-boot:run
+```
+
+Образи збираються після `./mvnw package`, наприклад `docker build -t fpv/fleet-service fleet-service`.
+
+### Тестування
+
+Тести кожного модуля запускаються незалежно (`./mvnw -pl maintenance-service verify`) або разом з кореня.
+Поріг покриття 60% перевіряється в кожному модулі окремо.
+
+### Висновок
+
+Застосунок розділено на два незалежні сервіси та бібліотеку спільних DTO з єдиним батьківським POM.
+Сервіси мають власні точки входу, конфігурацію, порти, бази даних, тести й Docker-образи і не залежать
+один від одного.
