@@ -14,5 +14,6 @@
     <include file="db/changelog/changesets/v7-audit-fields.xml"/>
     <include file="db/changelog/changesets/v8-envers-history.xml"/>
     <include file="db/changelog/changesets/v9-spring-batch.xml"/>
+    <include file="db/changelog/changesets/v10-generated-documents.xml"/>
 
 </databaseChangeLog>

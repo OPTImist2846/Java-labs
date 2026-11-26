@@ -46,6 +46,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/scheduler/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/history/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/imports/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/reports/drones.pdf", "/api/v1/reports/flight-logs.csv").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/pilots/**").hasRole("ADMIN")

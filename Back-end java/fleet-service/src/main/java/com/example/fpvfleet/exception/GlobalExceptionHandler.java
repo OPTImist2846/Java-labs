@@ -3,6 +3,8 @@ package com.example.fpvfleet.exception;
 import com.example.fpvfleet.common.api.ErrorResponse;
 import com.example.fpvfleet.importing.ImportConflictException;
 import com.example.fpvfleet.maintenance.DroneNotAirworthyException;
+import com.example.fpvfleet.report.ReportGenerationException;
+import com.example.fpvfleet.report.ReportTooLargeException;
 import com.example.fpvfleet.maintenance.MaintenanceCircuitOpenException;
 import com.example.fpvfleet.maintenance.MaintenanceDataNotFoundException;
 import com.example.fpvfleet.maintenance.MaintenanceUnavailableException;
@@ -52,6 +54,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaintenanceCircuitOpenException.class)
     public ResponseEntity<ErrorResponse> handleCircuitOpen(MaintenanceCircuitOpenException ex, HttpServletRequest request) {
         return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ReportTooLargeException.class)
+    public ResponseEntity<ErrorResponse> handleReportTooLarge(ReportTooLargeException ex, HttpServletRequest request) {
+        return build(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ReportGenerationException.class)
+    public ResponseEntity<ErrorResponse> handleReportGeneration(ReportGenerationException ex, HttpServletRequest request) {
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), request);
     }
 
     @ExceptionHandler(ImportConflictException.class)

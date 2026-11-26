@@ -948,3 +948,52 @@ Authorization: Bearer {{adminToken}}
 > {%
     client.test("history", () => client.assert(response.status === 200 || response.status === 404));
 %}
+
+### 20.1 Lab 12: PDF-виписка польотів пілота за період (ADMIN або сам пілот) -> 200 application/pdf
+GET {{api}}/reports/pilots/1/statement.pdf?from=2026-10-01&to=2026-11-30
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("pdf", () => client.assert(response.status === 200 && response.contentType.mimeType === "application/pdf"));
+%}
+
+### 20.2 Lab 12: місячна виписка, перший запит -> X-Document-Source: generated, повторний або після рестарту -> stored
+GET {{api}}/reports/pilots/1/monthly/2026-10.pdf
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("stored or generated", () => client.assert(response.status === 200));
+    client.log("source: " + response.headers.valueOf("X-Document-Source"));
+%}
+
+### 20.3 Lab 12: місячна виписка за поточний місяць -> 400
+GET {{api}}/reports/pilots/1/monthly/2026-11.pdf
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("month not closed", () => client.assert(response.status === 400));
+%}
+
+### 20.4 Lab 12: адміністративний PDF-реєстр дронів -> 200, або 422 якщо записів більше за fleet.reports.max-rows
+GET {{api}}/reports/drones.pdf
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("pdf or limit", () => client.assert(response.status === 200 || response.status === 422));
+%}
+
+### 20.5 Lab 12: CSV-експорт усіх польотів (ADMIN, потоково) -> 200 text/csv
+GET {{api}}/reports/flight-logs.csv
+Authorization: Bearer {{adminToken}}
+
+> {%
+    client.test("csv", () => client.assert(response.status === 200));
+%}
+
+### 20.6 Lab 12: пілот не має доступу до адміністративних звітів -> 403
+GET {{api}}/reports/flight-logs.csv
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("forbidden", () => client.assert(response.status === 403));
+%}

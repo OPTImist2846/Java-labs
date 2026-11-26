@@ -107,6 +107,14 @@ resilience4j:
           - com.example.fpvfleet.maintenance.MaintenanceDataNotFoundException
 
 fleet:
+  reports:
+    time-zone: Europe/Kyiv
+    currency: грн
+    rate-per-minute: 2.50
+    discount-threshold-minutes: 120
+    discount-percent: 10
+    max-rows: ${FLEET_REPORT_MAX_ROWS:500}
+    csv-page-size: 500
   import:
     directory: ${FLEET_IMPORT_DIR:imports}
     chunk-size: ${FLEET_IMPORT_CHUNK_SIZE:5}
