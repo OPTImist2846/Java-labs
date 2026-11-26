@@ -469,3 +469,78 @@ docker compose --profile apps up -d --build
 
 fleet-service і maintenance-service обмінюються подіями через RabbitMQ без прямих HTTP-викликів. Події
 публікуються лише після коміту, не губляться при зупиненому споживачі й обробляються ідемпотентно.
+
+## Лабораторна робота №9. Interservice communication
+
+**Завдання:** дати fleet-service доступ до даних maintenance-service через компактний клієнт по HTTP або
+gRPC так, щоб решта коду не залежала від способу виклику, а повільний чи відсутній сервіс не підвішував
+систему.
+
+### Бізнес-дії
+
+| Дія у fleet-service | Порт (інтерфейс) | Дані maintenance-service |
+|---|---|---|
+| Запис польоту `POST /api/v1/flight-logs`: дрон, якому потрібне ТО або списаний, не допускається (409) | `AirworthinessCheck` | придатність дрона до польоту |
+| Стан обслуговування дрона `GET /api/v1/drones/{id}/maintenance` | `MaintenanceStatusLookup` | наліт, хвилини до ТО, ознака `serviceDue` |
+| Список дронів на ТО `GET /api/v1/drones/service-due` | `ServiceDueLookup` | дрони, яким потрібне обслуговування |
+
+Порти знаходяться в пакеті `com.example.fpvfleet.maintenance`. Їх використовують `FlightLogService` і
+`DroneMaintenanceService`/`DroneMaintenanceController`; ці класи нічого не знають про HTTP чи gRPC.
+
+### Виконання завдань
+
+**1. Декларативний HTTP-клієнт.** `MaintenanceHttpApi` описано анотаціями `@HttpExchange` і `@GetExchange`
+Spring Framework, реалізацію створює `HttpServiceProxyFactory` поверх `RestClient`. maintenance-service надає
+для цього ендпоінти `/internal/v1/maintenance/...`.
+
+**2. Порти.** `MaintenanceStatusLookup`, `AirworthinessCheck` і `ServiceDueLookup`; спільний інтерфейс
+`MaintenanceClient` об'єднує їх для адаптерів.
+
+**3. Контракт gRPC.** Один файл `common/src/main/protobuf/maintenance.proto` у модулі `common`, від якого
+залежать обидва сервіси. Він описує повідомлення і сервіс `MaintenanceQuery` з методами `GetStatus`,
+`CheckAirworthiness`, `ListServiceDue`. Java-класи генерує `protobuf-maven-plugin` у `target` під час
+збірки, у репозиторії їх немає.
+
+**4. gRPC-сервер у maintenance-service.** `GrpcServerLifecycle` реалізує `SmartLifecycle`: стартує й
+зупиняється разом із застосунком. Бін створюється лише при `maintenance.grpc.server.enabled=true`
+(за замовчуванням `false`), порт береться з `maintenance.grpc.server.port` (9092). Якщо запису немає,
+`MaintenanceGrpcService` повертає статус `NOT_FOUND`.
+
+**5. gRPC-клієнт.** `GrpcMaintenanceAdapter` реалізує той самий `MaintenanceClient`. Адреса каналу береться з
+`maintenance.client.grpc.target`, а для кожного виклику ставиться `withDeadlineAfter` з
+`maintenance.client.grpc.deadline`.
+
+**6. Вибір адаптера.** `maintenance.client.transport` має тип enum (`http` або `grpc`). Невідоме значення,
+наприклад `soap`, зупиняє застосунок під час запуску з повідомленням «Failed to bind properties under
+'maintenance.client.transport'», відсутнє значення також дає явну помилку.
+
+**7. Конфігурація адрес.** `base-url` і `target` мають значення за замовчуванням для локального запуску
+(`http://localhost:8082`, `localhost:9092`) і перевизначаються змінними `MAINTENANCE_HTTP_URL`,
+`MAINTENANCE_GRPC_TARGET`, `MAINTENANCE_TRANSPORT`; у `compose.yml` це імена сервісів.
+
+**8. Тайм-аути.** Для HTTP явно задано `connect-timeout: 2s` і `read-timeout: 3s` (`JdkClientHttpRequestFactory`),
+для gRPC `deadline: 2s`.
+
+**9. Обробка помилок.** Обидва адаптери перетворюють «не знайдено» (HTTP 404, gRPC `NOT_FOUND`) на
+`MaintenanceDataNotFoundException`, а відмову з'єднання, тайм-аут, `deadline`, 5xx чи будь-який інший статус
+на `MaintenanceUnavailableException`. `GlobalExceptionHandler` повертає 404 і 503. Решта коду не бачить
+`RestClientException` чи `StatusRuntimeException`.
+
+### Перевірка
+
+Тести адаптерів працюють зі справжніми серверами: `HttpMaintenanceAdapterTest` піднімає вбудований
+`HttpServer` (200, 404, 500, відповідь довша за read-timeout, закритий порт), `GrpcMaintenanceAdapterTest`
+використовує in-process gRPC-сервер (OK, `NOT_FOUND`, `UNAVAILABLE`, `INTERNAL`, перевищення deadline).
+`MaintenanceClientConfigTest` перевіряє вибір адаптера і падіння старту при невідомому значенні,
+`GrpcServerTest` запускає gRPC-сервер на Netty і викликає його по мережі.
+
+Наживо перевірено обидва транспорти: після польоту на 610 хв дрон потрапляє в список на ТО, наступний
+політ отримує 409, при зупиненому maintenance-service обидва адаптери повертають 503.
+
+У колекції `http/fpv-fleet.http` додано розділ 17.
+
+### Висновок
+
+fleet-service отримує дані maintenance-service через власні порти. HTTP- і gRPC-адаптери взаємозамінні й
+обираються властивістю, тайм-аути задані явно, а помилки обох протоколів зведено до двох власних винятків
+з відповідями 404 і 503.

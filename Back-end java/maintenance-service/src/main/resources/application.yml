@@ -44,3 +44,7 @@ spring:
 
 maintenance:
   service-interval-minutes: 600
+  grpc:
+    server:
+      enabled: ${MAINTENANCE_GRPC_ENABLED:false}
+      port: ${MAINTENANCE_GRPC_PORT:9092}

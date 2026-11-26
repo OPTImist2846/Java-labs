@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package fpvfleet.maintenance.v1;
+
+option java_multiple_files = true;
+option java_package = "com.example.fpvfleet.common.grpc.maintenance";
+option java_outer_classname = "MaintenanceProto";
+
+service MaintenanceQuery {
+  rpc GetStatus (DroneRequest) returns (MaintenanceStatus);
+  rpc CheckAirworthiness (DroneRequest) returns (Airworthiness);
+  rpc ListServiceDue (ServiceDueRequest) returns (ServiceDueList);
+}
+
+message DroneRequest {
+  int64 drone_id = 1;
+}
+
+message ServiceDueRequest {
+}
+
+message MaintenanceStatus {
+  int64 drone_id = 1;
+  string drone_name = 2;
+  string state = 3;
+  int64 total_flight_minutes = 4;
+  int64 minutes_since_service = 5;
+  int32 flights_since_service = 6;
+  int64 minutes_until_service = 7;
+  bool service_due = 8;
+  string last_serviced_at = 9;
+}
+
+message Airworthiness {
+  int64 drone_id = 1;
+  bool airworthy = 2;
+  string reason = 3;
+}
+
+message ServiceDueList {
+  repeated MaintenanceStatus drones = 1;
+}

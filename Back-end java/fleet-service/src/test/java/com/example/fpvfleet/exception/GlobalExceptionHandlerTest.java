@@ -1,6 +1,9 @@
 package com.example.fpvfleet.exception;
 
 import com.example.fpvfleet.common.api.ErrorResponse;
+import com.example.fpvfleet.maintenance.DroneNotAirworthyException;
+import com.example.fpvfleet.maintenance.MaintenanceDataNotFoundException;
+import com.example.fpvfleet.maintenance.MaintenanceUnavailableException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,6 +36,34 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody().getMessage()).isEqualTo("Дрон з ID 99 не знайдено");
         assertThat(response.getBody().getPath()).isEqualTo("/api/v1/drones/99");
         assertThat(response.getBody().getTimestamp()).isNotNull();
+    }
+
+    @Test
+    void handleMaintenanceNotFound_returns404() {
+        ResponseEntity<ErrorResponse> response = handler.handleMaintenanceNotFound(
+                new MaintenanceDataNotFoundException(7L), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody().getMessage()).contains("7");
+    }
+
+    @Test
+    void handleMaintenanceUnavailable_returns503WithReason() {
+        ResponseEntity<ErrorResponse> response = handler.handleMaintenanceUnavailable(
+                new MaintenanceUnavailableException("Сервіс обслуговування недоступний по HTTP", new RuntimeException()), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getBody().getStatus()).isEqualTo(503);
+        assertThat(response.getBody().getMessage()).contains("недоступний");
+    }
+
+    @Test
+    void handleNotAirworthy_returns409() {
+        ResponseEntity<ErrorResponse> response = handler.handleNotAirworthy(
+                new DroneNotAirworthyException(7L, "Потрібне технічне обслуговування"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().getMessage()).contains("Потрібне технічне обслуговування");
     }
 
     @Test

@@ -1,6 +1,11 @@
 package com.example.fpvfleet.service;
 
 import com.example.fpvfleet.common.event.FlightLoggedEvent;
+import com.example.fpvfleet.maintenance.AirworthinessCheck;
+import com.example.fpvfleet.maintenance.AirworthinessVerdict;
+import com.example.fpvfleet.maintenance.DroneNotAirworthyException;
+import com.example.fpvfleet.maintenance.MaintenanceDataNotFoundException;
+import com.example.fpvfleet.maintenance.MaintenanceUnavailableException;
 import com.example.fpvfleet.dto.FlightLogDto;
 import com.example.fpvfleet.entity.Drone;
 import com.example.fpvfleet.entity.FlightLog;
@@ -50,6 +55,9 @@ class FlightLogServiceTest {
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
+
+    @Mock
+    private AirworthinessCheck airworthinessCheck;
 
     @Mock
     private DroneRepository droneRepository;
@@ -112,6 +120,7 @@ class FlightLogServiceTest {
         Drone drone = drone(10L, owner);
         given(pilotRepository.findById(1L)).willReturn(Optional.of(owner));
         given(droneRepository.findById(10L)).willReturn(Optional.of(drone));
+        given(airworthinessCheck.check(10L)).willReturn(new AirworthinessVerdict(10L, true, "ok"));
         given(flightLogRepository.save(any(FlightLog.class))).willAnswer(invocation -> {
             FlightLog saved = invocation.getArgument(0);
             saved.setId(30L);
@@ -132,6 +141,48 @@ class FlightLogServiceTest {
                         && logged.flightLogId().equals(30L)
                         && logged.droneId().equals(10L)
                         && logged.durationMinutes() == 12));
+    }
+
+    @Test
+    void createLog_droneNotAirworthy_throwsConflictAndDoesNotSave() {
+        Pilot owner = pilot(1L);
+        given(pilotRepository.findById(1L)).willReturn(Optional.of(owner));
+        given(droneRepository.findById(10L)).willReturn(Optional.of(drone(10L, owner)));
+        given(airworthinessCheck.check(10L)).willReturn(new AirworthinessVerdict(10L, false, "Потрібне технічне обслуговування"));
+
+        assertThatThrownBy(() -> flightLogService.createLog(dto(null, 1L, 10L)))
+                .isInstanceOf(DroneNotAirworthyException.class)
+                .hasMessageContaining("Потрібне технічне обслуговування");
+
+        then(flightLogRepository).should(never()).save(any());
+        then(eventPublisher).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void createLog_maintenanceHasNoDataForNewDrone_isAllowed() {
+        Pilot owner = pilot(1L);
+        given(pilotRepository.findById(1L)).willReturn(Optional.of(owner));
+        given(droneRepository.findById(10L)).willReturn(Optional.of(drone(10L, owner)));
+        given(airworthinessCheck.check(10L)).willThrow(new MaintenanceDataNotFoundException(10L));
+        given(flightLogRepository.save(any(FlightLog.class))).willAnswer(invocation -> invocation.getArgument(0));
+
+        flightLogService.createLog(dto(null, 1L, 10L));
+
+        then(flightLogRepository).should().save(any(FlightLog.class));
+    }
+
+    @Test
+    void createLog_maintenanceUnavailable_propagatesAndDoesNotSave() {
+        Pilot owner = pilot(1L);
+        given(pilotRepository.findById(1L)).willReturn(Optional.of(owner));
+        given(droneRepository.findById(10L)).willReturn(Optional.of(drone(10L, owner)));
+        given(airworthinessCheck.check(10L))
+                .willThrow(new MaintenanceUnavailableException("недоступний", new RuntimeException()));
+
+        assertThatThrownBy(() -> flightLogService.createLog(dto(null, 1L, 10L)))
+                .isInstanceOf(MaintenanceUnavailableException.class);
+
+        then(flightLogRepository).should(never()).save(any());
     }
 
     @Test

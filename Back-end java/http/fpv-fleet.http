@@ -703,3 +703,101 @@ Authorization: Bearer {{adminToken}}
 > {%
     client.test("decommissioned", () => client.assert(response.body.state === "DECOMMISSIONED"));
 %}
+
+### 17.1 Lab 9: пілот для демонстрації запитів до maintenance-service -> 201
+POST {{api}}/pilots
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "username": "lookup_{{$randomInt}}",
+  "email": "lookup_{{$randomInt}}@fpv.local",
+  "role": "PILOT"
+}
+
+> {%
+    client.global.set("lookupPilotId", response.body.id);
+%}
+
+### 17.2 Lab 9: дрон -> 201
+POST {{api}}/drones
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Lookup Heavy",
+  "frameSize": "7 inch",
+  "pilotId": {{lookupPilotId}}
+}
+
+> {%
+    client.global.set("lookupDroneId", response.body.id);
+%}
+
+### 17.3 Lab 9: довгий політ, дрон ще придатний -> 201
+POST {{api}}/flight-logs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "pilotId": {{lookupPilotId}},
+  "droneId": {{lookupDroneId}},
+  "environment": "field",
+  "durationMinutes": 610,
+  "flightDate": "2026-11-26T12:00:00"
+}
+
+> {%
+    client.test("flight accepted", () => client.assert(response.status === 201));
+%}
+
+### 17.4 Lab 9: стан обслуговування через порт MaintenanceStatusLookup -> 200
+GET {{api}}/drones/{{lookupDroneId}}/maintenance
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("service due", () => client.assert(response.status === 200 && response.body.serviceDue === true));
+%}
+
+### 17.5 Lab 9: список дронів на ТО через порт ServiceDueLookup -> 200
+GET {{api}}/drones/service-due
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("drone listed", () => client.assert(
+        response.body.some(drone => String(drone.droneId) === String(client.global.get("lookupDroneId")))));
+%}
+
+### 17.6 Lab 9: наступний політ заборонено через порт AirworthinessCheck -> 409
+POST {{api}}/flight-logs
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "pilotId": {{lookupPilotId}},
+  "droneId": {{lookupDroneId}},
+  "environment": "field",
+  "durationMinutes": 5,
+  "flightDate": "2026-11-26T13:00:00"
+}
+
+> {%
+    client.test("not airworthy", () => client.assert(response.status === 409));
+%}
+
+### 17.7 Lab 9: невідомий дрон -> 404
+GET {{api}}/drones/999999/maintenance
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("unknown drone", () => client.assert(response.status === 404));
+%}
+
+### 17.8 Lab 9: зупиніть maintenance-service і повторіть 17.4 -> 503
+GET {{api}}/drones/{{lookupDroneId}}/maintenance
+Authorization: Bearer {{pilotToken}}
+
+> {%
+    client.test("200 when up, 503 when maintenance-service is stopped",
+        () => client.assert(response.status === 200 || response.status === 503));
+%}

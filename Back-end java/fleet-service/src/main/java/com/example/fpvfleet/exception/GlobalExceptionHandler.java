@@ -1,6 +1,9 @@
 package com.example.fpvfleet.exception;
 
 import com.example.fpvfleet.common.api.ErrorResponse;
+import com.example.fpvfleet.maintenance.DroneNotAirworthyException;
+import com.example.fpvfleet.maintenance.MaintenanceDataNotFoundException;
+import com.example.fpvfleet.maintenance.MaintenanceUnavailableException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -30,6 +33,23 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleConflict(DataIntegrityViolationException ex, HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, "Порушення цілісності даних", request);
+    }
+
+    @ExceptionHandler(MaintenanceDataNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleMaintenanceNotFound(MaintenanceDataNotFoundException ex,
+                                                                   HttpServletRequest request) {
+        return build(HttpStatus.NOT_FOUND, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(MaintenanceUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleMaintenanceUnavailable(MaintenanceUnavailableException ex,
+                                                                      HttpServletRequest request) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(DroneNotAirworthyException.class)
+    public ResponseEntity<ErrorResponse> handleNotAirworthy(DroneNotAirworthyException ex, HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), request);
     }
 
     @ExceptionHandler(RateLimitExceededException.class)

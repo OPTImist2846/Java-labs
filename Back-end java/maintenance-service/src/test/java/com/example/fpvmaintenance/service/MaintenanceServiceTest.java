@@ -1,6 +1,7 @@
 package com.example.fpvmaintenance.service;
 
 import com.example.fpvmaintenance.config.MaintenanceProperties;
+import com.example.fpvmaintenance.dto.AirworthinessDto;
 import com.example.fpvmaintenance.dto.MaintenanceStatusDto;
 import com.example.fpvmaintenance.entity.DroneMaintenance;
 import com.example.fpvmaintenance.entity.MaintenanceState;
@@ -88,6 +89,52 @@ class MaintenanceServiceTest {
     @Test
     void maintenanceProperties_nonPositiveInterval_usesDefault() {
         assertThat(new MaintenanceProperties(0).serviceIntervalMinutes()).isEqualTo(600);
+    }
+
+    @Test
+    void checkAirworthiness_activeDroneWithinInterval_isAirworthy() {
+        given(repository.findByDroneId(1L)).willReturn(Optional.of(record(1L, 120L)));
+
+        AirworthinessDto verdict = service().checkAirworthiness(1L);
+
+        assertThat(verdict.airworthy()).isTrue();
+        assertThat(verdict.reason()).contains("480");
+    }
+
+    @Test
+    void checkAirworthiness_serviceDue_isNotAirworthy() {
+        given(repository.findByDroneId(1L)).willReturn(Optional.of(record(1L, 650L)));
+
+        AirworthinessDto verdict = service().checkAirworthiness(1L);
+
+        assertThat(verdict.airworthy()).isFalse();
+        assertThat(verdict.reason()).contains("обслуговування").contains("650");
+    }
+
+    @Test
+    void checkAirworthiness_decommissioned_isNotAirworthy() {
+        DroneMaintenance record = record(1L, 10L);
+        record.setState(MaintenanceState.DECOMMISSIONED);
+        given(repository.findByDroneId(1L)).willReturn(Optional.of(record));
+
+        AirworthinessDto verdict = service().checkAirworthiness(1L);
+
+        assertThat(verdict.airworthy()).isFalse();
+        assertThat(verdict.reason()).isEqualTo("Дрон списано");
+    }
+
+    @Test
+    void checkAirworthiness_unknownDrone_throwsNotFound() {
+        given(repository.findByDroneId(9L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service().checkAirworthiness(9L)).isInstanceOf(MaintenanceRecordNotFoundException.class);
+    }
+
+    @Test
+    void findServiceDue_returnsOnlyDronesOverInterval() {
+        given(repository.findAllByOrderByDroneIdAsc()).willReturn(List.of(record(1L, 120L), record(2L, 650L)));
+
+        assertThat(service().findServiceDue()).extracting(MaintenanceStatusDto::droneId).containsExactly(2L);
     }
 
     private MaintenanceService service() {

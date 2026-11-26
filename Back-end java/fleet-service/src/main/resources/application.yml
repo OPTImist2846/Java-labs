@@ -61,6 +61,17 @@ spring:
         jwt:
           issuer-uri: http://localhost:8081/realms/fpv-fleet
 
+maintenance:
+  client:
+    transport: ${MAINTENANCE_TRANSPORT:http}
+    http:
+      base-url: ${MAINTENANCE_HTTP_URL:http://localhost:8082}
+      connect-timeout: 2s
+      read-timeout: 3s
+    grpc:
+      target: ${MAINTENANCE_GRPC_TARGET:localhost:9092}
+      deadline: 2s
+
 fleet:
   scheduling:
     time-zone: Europe/Kyiv

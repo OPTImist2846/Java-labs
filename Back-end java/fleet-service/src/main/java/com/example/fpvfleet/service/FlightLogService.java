@@ -9,6 +9,10 @@ import com.example.fpvfleet.entity.Drone;
 import com.example.fpvfleet.entity.FlightLog;
 import com.example.fpvfleet.entity.Pilot;
 import com.example.fpvfleet.exception.ResourceNotFoundException;
+import com.example.fpvfleet.maintenance.AirworthinessCheck;
+import com.example.fpvfleet.maintenance.AirworthinessVerdict;
+import com.example.fpvfleet.maintenance.DroneNotAirworthyException;
+import com.example.fpvfleet.maintenance.MaintenanceDataNotFoundException;
 import com.example.fpvfleet.mapper.FlightLogMapper;
 import com.example.fpvfleet.repository.DroneRepository;
 import com.example.fpvfleet.repository.FlightLogRepository;
@@ -32,6 +36,7 @@ public class FlightLogService {
     private final DroneRepository droneRepository;
     private final FlightLogMapper flightLogMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final AirworthinessCheck airworthinessCheck;
 
     @Transactional(readOnly = true)
     @PreAuthorize("hasAnyRole('ADMIN', 'PILOT')")
@@ -57,6 +62,7 @@ public class FlightLogService {
         log.setId(null);
         log.setPilot(findPilot(flightLogDto.getPilotId()));
         log.setDrone(findDrone(flightLogDto.getDroneId()));
+        ensureAirworthy(log.getDrone());
         FlightLog saved = flightLogRepository.save(log);
         eventPublisher.publishEvent(new FlightLoggedEvent(UUID.randomUUID(), Instant.now(), saved.getId(),
                 saved.getDrone() == null ? null : saved.getDrone().getId(), saved.getPilot().getId(),
@@ -103,6 +109,21 @@ public class FlightLogService {
         }
         if (flightLogDto.getFlightDate() == null) {
             throw new IllegalArgumentException("Дата польоту є обов'язковою");
+        }
+    }
+
+    private void ensureAirworthy(Drone drone) {
+        if (drone == null) {
+            return;
+        }
+        AirworthinessVerdict verdict;
+        try {
+            verdict = airworthinessCheck.check(drone.getId());
+        } catch (MaintenanceDataNotFoundException e) {
+            return;
+        }
+        if (!verdict.airworthy()) {
+            throw new DroneNotAirworthyException(drone.getId(), verdict.reason());
         }
     }
 

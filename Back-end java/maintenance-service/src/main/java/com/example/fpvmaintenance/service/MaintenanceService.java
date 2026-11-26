@@ -1,6 +1,7 @@
 package com.example.fpvmaintenance.service;
 
 import com.example.fpvmaintenance.config.MaintenanceProperties;
+import com.example.fpvmaintenance.dto.AirworthinessDto;
 import com.example.fpvmaintenance.dto.MaintenanceStatusDto;
 import com.example.fpvmaintenance.entity.DroneMaintenance;
 import com.example.fpvmaintenance.entity.MaintenanceState;
@@ -32,6 +33,28 @@ public class MaintenanceService {
     @Transactional(readOnly = true)
     public MaintenanceStatusDto getByDroneId(Long droneId) {
         return toDto(find(droneId));
+    }
+
+    @Transactional(readOnly = true)
+    public AirworthinessDto checkAirworthiness(Long droneId) {
+        MaintenanceStatusDto status = toDto(find(droneId));
+        if (MaintenanceState.DECOMMISSIONED.name().equals(status.state())) {
+            return new AirworthinessDto(droneId, false, "Дрон списано");
+        }
+        if (status.serviceDue()) {
+            return new AirworthinessDto(droneId, false,
+                    "Потрібне технічне обслуговування: " + status.minutesSinceService() + " хв нальоту з моменту останнього ТО");
+        }
+        return new AirworthinessDto(droneId, true,
+                "Придатний до польоту, до обслуговування " + status.minutesUntilService() + " хв");
+    }
+
+    @Transactional(readOnly = true)
+    public List<MaintenanceStatusDto> findServiceDue() {
+        return repository.findAllByOrderByDroneIdAsc().stream()
+                .map(this::toDto)
+                .filter(MaintenanceStatusDto::serviceDue)
+                .toList();
     }
 
     @Transactional
