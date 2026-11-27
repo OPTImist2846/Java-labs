@@ -209,10 +209,10 @@ java -cp fleet-service/target/classes com.example.fpvfleet.lab3.Lab3Demo
 через `this.createLog(...)`. Виклик іде напряму в об'єкт, минаючи проксі, тому `@RateLimited` і
 `@Audited` на `createLog` не спрацьовують, і жодного повідомлення про це немає:
 
-| Спосіб виклику | Ліміт | Аудит |
-|---|---|---|
-| `POST /api/v1/flight-logs` (через проксі) | шостий запит за хвилину отримує 429 | кожен запис потрапляє в журнал |
-| `POST /api/v1/flight-logs/batch` (`this.createLog`) | не діє, пакет проходить навіть після вичерпаного ліміту | нічого не записується |
+- `POST /api/v1/flight-logs` (через проксі): шостий запит за хвилину отримує 429, кожен запис потрапляє
+  в журнал аудиту.
+- `POST /api/v1/flight-logs/batch` (`this.createLog`): ліміт не діє, пакет проходить навіть після
+  вичерпаного ліміту, в аудит нічого не записується.
 
 Це залишено навмисно як демонстрацію. Виправити можна, винісши пакетний імпорт в окремий бін або
 викликаючи `createLog` через проксі.
@@ -398,11 +398,12 @@ docker compose up -d
 
 ### Бізнес-дії та реакція
 
-| Дія у fleet-service | Подія (routing key) | Що робить maintenance-service |
-|---|---|---|
-| Реєстрація дрона `POST /api/v1/drones` | `DroneRegisteredEvent` (`drone.registered`) | створює запис обслуговування дрона |
-| Новий журнал польоту `POST /api/v1/flight-logs` | `FlightLoggedEvent` (`flight.logged`) | додає хвилини польоту до нальоту з моменту обслуговування |
-| Видалення дрона `DELETE /api/v1/drones/{id}` | `DroneDecommissionedEvent` (`drone.decommissioned`) | позначає дрон як списаний |
+- Реєстрація дрона `POST /api/v1/drones` публікує `DroneRegisteredEvent` (ключ `drone.registered`),
+  maintenance-service створює запис обслуговування дрона.
+- Новий журнал польоту `POST /api/v1/flight-logs` публікує `FlightLoggedEvent` (ключ `flight.logged`),
+  maintenance-service додає хвилини польоту до нальоту з моменту обслуговування.
+- Видалення дрона `DELETE /api/v1/drones/{id}` публікує `DroneDecommissionedEvent` (ключ
+  `drone.decommissioned`), maintenance-service позначає дрон як списаний.
 
 Результат видно через `GET http://localhost:8082/api/v1/maintenance/drones/{droneId}`: наліт, кількість
 польотів, хвилини до обслуговування, ознака `serviceDue` і стан `ACTIVE`/`DECOMMISSIONED`.
@@ -478,11 +479,12 @@ gRPC так, щоб решта коду не залежала від спосо�
 
 ### Бізнес-дії
 
-| Дія у fleet-service | Порт (інтерфейс) | Дані maintenance-service |
-|---|---|---|
-| Запис польоту `POST /api/v1/flight-logs`: дрон, якому потрібне ТО або списаний, не допускається (409) | `AirworthinessCheck` | придатність дрона до польоту |
-| Стан обслуговування дрона `GET /api/v1/drones/{id}/maintenance` | `MaintenanceStatusLookup` | наліт, хвилини до ТО, ознака `serviceDue` |
-| Список дронів на ТО `GET /api/v1/drones/service-due` | `ServiceDueLookup` | дрони, яким потрібне обслуговування |
+- Запис польоту `POST /api/v1/flight-logs` через порт `AirworthinessCheck` перевіряє придатність дрона:
+  дрон, якому потрібне ТО, або списаний дрон не допускається (409).
+- Стан обслуговування `GET /api/v1/drones/{id}/maintenance` через порт `MaintenanceStatusLookup` отримує
+  наліт, хвилини до ТО й ознаку `serviceDue`.
+- Список дронів на ТО `GET /api/v1/drones/service-due` через порт `ServiceDueLookup` отримує дрони, яким
+  потрібне обслуговування.
 
 Порти знаходяться в пакеті `com.example.fpvfleet.maintenance`. Їх використовують `FlightLogService` і
 `DroneMaintenanceService`/`DroneMaintenanceController`; ці класи нічого не знають про HTTP чи gRPC.
@@ -663,7 +665,8 @@ Pilot, Drone і Equipment успадковують `@MappedSuperclass Auditable`
 пілота (`drones`, `equipment`, `flightLogs`) теж `@NotAudited`: зміни дронів і спорядження мають власну
 історію з `pilot_id`.
 
-`GET /api/v1/history/{pilots|drones|equipment}/{id}` (лише ADMIN) повертає всі ревізії з номером, типом,
+`GET /api/v1/history/{entity}/{id}`, де `entity` це `pilots`, `drones` або `equipment` (лише ADMIN),
+повертає всі ревізії з номером, типом,
 автором, часом і знімком полів. Невідомий тип дає 400, сутність без історії дає 404.
 
 ### 3. Пакетний імпорт спорядження (Spring Batch)
@@ -807,7 +810,7 @@ FreeMarker підключено без стартера, власним `Configu
 (за поточний 400), бо тільки такий документ більше не змінюється. Перший запит рендерить PDF і зберігає
 його в таблиці `generated_documents` (changeset 10) з унікальним ключем
 `monthly-statement:{pilotId}:{month}`, SHA-256, автором і часом. Кожен наступний запит повертає збережені
-байти без рендерингу. У заголовках відповіді є `X-Document-Source: generated|stored`,
+байти без рендерингу. У заголовках відповіді є `X-Document-Source` (`generated` або `stored`),
 `X-Document-Sha256` і `ETag`. Якщо два запити прийдуть одночасно, унікальний ключ не дасть зберегти
 другу копію, і другий запит поверне першу.
 
