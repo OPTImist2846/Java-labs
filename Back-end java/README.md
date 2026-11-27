@@ -263,7 +263,7 @@ java -cp fleet-service/target/classes com.example.fpvfleet.lab3.Lab3Demo
 ### Виконання критеріїв
 
 **Схема та JDBC job store.** Офіційну схему Quartz для MySQL InnoDB (`tables_mysql_innodb.sql` з jar-файлу
-Quartz 2.5.2) додано як changeset v4 Liquibase (`db/changelog/sql/quartz-tables-mysql.sql`). У
+Quartz) додано як changeset v4 Liquibase (`db/changelog/sql/quartz-tables-mysql.sql`). У
 `application.yml` задано `spring.quartz.job-store-type: jdbc` і `jdbc.initialize-schema: never`, тобто
 Spring Boot таблиці не створює. Режим кластера ввімкнено, а `overwrite-existing-jobs: true` оновлює
 визначення завдань при новому розгортанні замість дублювання.
@@ -313,7 +313,7 @@ Unit-тести перевіряють прив'язку тригерів чер
 пояса на `GMT`, `@DisallowConcurrentExecution`, явну помилку при відсутньому ключі та поведінку при збої
 сервісу (один виклик, без повторного запуску).
 
-Інтеграційний тест `QuartzSchemaAndIdempotencyIT` запускає MySQL 8.4 у Testcontainers, застосовує всі
+Інтеграційний тест `QuartzSchemaAndIdempotencyIT` запускає MySQL у Testcontainers, застосовує всі
 changeset'и Liquibase, перевіряє наявність усіх 11 таблиць `QRTZ_*` і двічі поспіль запускає логіку обох
 завдань на тих самих даних: другий запуск нічого не змінює. Інтеграційні тести виконуються в
 `./mvnw verify` через failsafe і пропускаються, якщо Docker недоступний.
@@ -394,7 +394,7 @@ docker compose up -d
 **Завдання:** зв'язати два сервіси через брокер повідомлень, щоб відправник не чекав на отримувача, а
 жодна подія не губилась, навіть якщо отримувач тимчасово недоступний.
 
-Брокер: **RabbitMQ 4.1** (`compose.yml`, консоль керування http://localhost:15672, `guest/guest`).
+Брокер: **RabbitMQ** (`compose.yml`, консоль керування http://localhost:15672, `guest/guest`).
 
 ### Бізнес-дії та реакція
 
@@ -555,7 +555,7 @@ fleet-service отримує дані maintenance-service через власн�
 
 ### 1. Resilience4j
 
-Бібліотека `resilience4j-spring-boot4` 2.4.0.
+Бібліотека `resilience4j-spring-boot4`.
 
 **Декоратор порту.** `ResilientMaintenanceClient` (`maintenance.resilience`) реалізує той самий
 `MaintenanceClient`, що й адаптери з лабораторної №9, огортає вибраний адаптер (бін `maintenanceClient`) і
@@ -617,8 +617,8 @@ CIRCUIT BREAKER maintenance: виклик відхилено, вимикач р�
 Запуск двох інстансів:
 
 ```
-INSTANCE_ID=instance-A java -jar maintenance-service/target/maintenance-service-0.0.1-SNAPSHOT.jar
-INSTANCE_ID=instance-B SERVER_PORT=8083 java -jar maintenance-service/target/maintenance-service-0.0.1-SNAPSHOT.jar
+INSTANCE_ID=instance-A java -jar maintenance-service/target/maintenance-service-*.jar
+INSTANCE_ID=instance-B SERVER_PORT=8083 java -jar maintenance-service/target/maintenance-service-*.jar
 ```
 
 Результат за хвилину: на кожен момент запуску рівно один запис (instance-A, instance-B, instance-A,
@@ -741,11 +741,9 @@ job під час старту.
 
 ### 1. Бібліотеки
 
-Перед стартом версії перевірено на Maven Central (`maven-metadata.xml`):
-
-- `io.github.openhtmltopdf:openhtmltopdf-pdfbox` 1.1.117;
-- `org.freemarker:freemarker` 2.3.35. Spring Boot 4.1.1 керує версією 2.3.34, тому її перевизначено
-  властивістю `freemarker.version` у кореневому `pom.xml`.
+Підключено `io.github.openhtmltopdf:openhtmltopdf-pdfbox` і `org.freemarker:freemarker`. Перед стартом
+актуальні версії перевірено на Maven Central (`maven-metadata.xml`). Spring Boot керує старішою версією
+FreeMarker, тому її перевизначено властивістю `freemarker.version` у кореневому `pom.xml`.
 
 FreeMarker підключено без стартера, власним `Configuration`, щоб він не конфліктував з Thymeleaf-інтерфейсом.
 
